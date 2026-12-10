@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuantRoute: Serving Each LLM Prompt at the Cheapest Quantization Level That Stays Accurate and Safe</title>
+<meta name="description" content="Qwen2.5-3B-Instruct measured across seven GGUF quantization levels on one RTX 4060: accuracy, fidelity, safety and cost, per task category and complexity.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=DM+Sans:opsz,wght@9..40,400..700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='8' fill='%23ffc832' stroke='%23151515' stroke-width='2'/%3E%3Crect x='6' y='20' width='5' height='6' fill='%23ff8d65'/%3E%3Crect x='13.5' y='14' width='5' height='12' fill='%23d05320'/%3E%3Crect x='21' y='7' width='5' height='19' fill='%23151515'/%3E%3C/svg%3E">
+<style>
+  .hero { padding: 56px 0 24px; }
+  .hero-grid { display: grid; gap: 32px; grid-template-columns: 1fr; align-items: center; }
+  @media (min-width: 920px) { .hero-grid { grid-template-columns: 1.05fr 0.95fr; } }
+  .hero h1 { font-size: clamp(40px, 6.2vw, 72px); font-weight: 800; }
+  .eyebrow { display: inline-block; font-weight: 700; font-size: 15px; line-height: 1.4; padding: 7px 13px; border: 2px solid var(--line); border-radius: 10px; background: var(--paper); box-shadow: var(--shadow-sm); max-width: 580px; }
+  .hero h1 .hl { background: var(--sun); padding: 0 .12em; border-radius: 10px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .hero .lede { font-size: 19px; color: var(--ink-2); max-width: 560px; margin: 20px 0 26px; }
+  .stat-strip { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; max-width: 560px; }
+  @media (min-width: 560px) { .stat-strip { grid-template-columns: repeat(4, 1fr); } }
+  .stat-strip .s { border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--paper); box-shadow: var(--shadow-sm); }
+  .stat-strip .s:nth-child(1) { background: var(--sun); }
+  .stat-strip .s:nth-child(2) { background: var(--mint); }
+  .stat-strip .s:nth-child(3) { background: #bcd3ff; }
+  .stat-strip .s:nth-child(4) { background: var(--blush); }
+  .stat-strip .n { font-family: var(--display); font-weight: 800; font-size: 26px; line-height: 1.1; }
+  .stat-strip .l { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+
+  .how-card { padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+  .how-card svg { width: 64px; height: 64px; }
+  .how-card h3 { font-size: 21px; }
+  .how-card p { margin: 0; color: var(--ink-2); font-size: 14.5px; }
+  .how-step { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--muted); }
+
+  .ladder-grid { display: grid; gap: 20px; grid-template-columns: 1fr; }
+  @media (min-width: 980px) { .ladder-grid { grid-template-columns: 1.35fr 1fr; } }
+  #stairs { width: 100%; height: auto; display: block; cursor: pointer; }
+  #stairs .step rect.body { transition: transform .2s ease, stroke-width .1s ease; }
+  #stairs .step:hover rect.body { stroke-width: 4; }
+  #token { transition: transform .45s cubic-bezier(.3,1.5,.5,1); }
+  .readouts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 16px; }
+  @media (min-width: 560px) { .readouts { grid-template-columns: repeat(3, 1fr); } }
+  #vram-fill { transition: width .45s cubic-bezier(.2,.8,.2,1), fill .2s ease; }
+
+  .matrix-grid { display: grid; gap: 20px; grid-template-columns: 1fr; }
+  @media (min-width: 1000px) { .matrix-grid { grid-template-columns: 1.2fr 0.8fr; } }
+  .controls { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; margin-bottom: 18px; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+  .kpis .k { border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .kpis .k .n { font-family: var(--display); font-weight: 800; font-size: 26px; line-height: 1.1; }
+  .kpis .k .l { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+
+  .policy-grid { display: grid; gap: 20px; grid-template-columns: 1fr; }
+  @media (min-width: 1000px) { .policy-grid { grid-template-columns: 0.75fr 1.25fr; } }
+  .stack > * + * { margin-top: 18px; }
+  .limits { counter-reset: lim; display: grid; gap: 14px; grid-template-columns: 1fr; }
+  @media (min-width: 860px) { .limits { grid-template-columns: 1fr 1fr; } }
+  .limits li { list-style: none; counter-increment: lim; display: flex; gap: 14px; padding: 16px 18px; }
+  .limits li::before { content: counter(lim, decimal-leading-zero); font-family: var(--mono); font-weight: 700; font-size: 13px; background: var(--sun); border: 2px solid var(--line); border-radius: 8px; padding: 2px 7px; height: fit-content; }
+  .limits ul { padding: 0; margin: 0; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="logo" href="#top">
+      <svg class="logo-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="1" y="1" width="30" height="30" rx="8" fill="#ffc832" stroke="#151515" stroke-width="2"/>
+        <rect x="6" y="20" width="5" height="6" fill="#ff8d65" stroke="#151515" stroke-width="1.5"/>
+        <rect x="13.5" y="14" width="5" height="12" fill="#d05320" stroke="#151515" stroke-width="1.5"/>
+        <rect x="21" y="7" width="5" height="19" fill="#151515" stroke="#151515" stroke-width="1.5"/>
+      </svg>
+      QuantRoute
+    </a>
+    <nav class="nav" id="nav">
+      <a href="#how">How</a>
+      <a href="#ladder">Ladder</a>
+      <a href="#matrix">Winner matrix</a>
+      <a href="#accuracy">Accuracy</a>
+      <a href="#fidelity">Fidelity</a>
+      <a href="#need">What tasks need</a>
+      <a href="#policy">Policy lab</a>
+      <a href="#safety">Safety</a>
+      <a href="#predictor">Predictor</a>
+      <a href="#limits">Limits</a>
+    </nav>
+    <a class="btn hide-sm" href="demo.html">Replay demo</a>
+    <a class="btn dark" href="guide.html">Study guide</a>
+  </div>
+</header>
+
+<main id="top">
+
+<!-- ================= HERO ================= -->
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <span class="eyebrow">QuantRoute: Serving Each LLM Prompt at the Cheapest Quantization Level That Stays Accurate and Safe</span>
+      <h1 style="margin-top:18px">Which <span class="hl">quantization</span> does each task actually need?</h1>
+      <p class="lede">One model, served at seven precisions, run through 2,067 prompts each on a single RTX&nbsp;4060. Every number below is measured, not estimated.</p>
+      <div class="stat-strip" id="hero-stats"></div>
+    </div>
+    <div>
+      <svg viewBox="0 0 520 400" class="float" aria-label="Illustration: a staircase of seven blocks, one per quantization level, growing taller with more bits, beside a graphics card">
+        <ellipse cx="270" cy="372" rx="230" ry="16" fill="#151515" opacity=".08"/>
+        <g id="hero-steps"></g>
+        <g transform="translate(36 34) rotate(-6)">
+          <rect x="0" y="0" width="176" height="112" rx="14" fill="#bcd3ff" stroke="#151515" stroke-width="3"/>
+          <circle cx="54" cy="56" r="32" fill="#fff" stroke="#151515" stroke-width="3"/>
+          <circle cx="54" cy="56" r="7" fill="#151515"/>
+          <path d="M54 24 Q69 41 54 56 Q39 41 54 24Z M86 56 Q69 71 54 56 Q69 41 86 56Z M54 88 Q39 71 54 56 Q69 71 54 88Z M22 56 Q39 41 54 56 Q39 71 22 56Z" fill="#3d7bff" stroke="#151515" stroke-width="2"/>
+          <rect x="100" y="22" width="60" height="15" rx="4" fill="#ffc832" stroke="#151515" stroke-width="2"/>
+          <rect x="100" y="45" width="60" height="15" rx="4" fill="#2ed3a0" stroke="#151515" stroke-width="2"/>
+          <rect x="100" y="68" width="60" height="15" rx="4" fill="#fff" stroke="#151515" stroke-width="2"/>
+          <g fill="#ffc832" stroke="#151515" stroke-width="2">
+            <rect x="20" y="110" width="11" height="13"/><rect x="37" y="110" width="11" height="13"/><rect x="54" y="110" width="11" height="13"/>
+            <rect x="71" y="110" width="11" height="13"/><rect x="88" y="110" width="11" height="13"/><rect x="105" y="110" width="11" height="13"/>
+          </g>
+          <text x="88" y="-10" text-anchor="middle" font-family="JetBrains Mono" font-weight="700" font-size="13" fill="#151515">8 GB VRAM</text>
+        </g>
+        <g transform="translate(250 64)">
+          <rect x="0" y="0" width="160" height="56" rx="12" fill="#fff" stroke="#151515" stroke-width="3"/>
+          <path d="M26 54 L16 78 L48 54" fill="#fff" stroke="#151515" stroke-width="3" stroke-linejoin="round"/>
+          <rect x="22" y="48" width="24" height="8" fill="#fff"/>
+          <text x="80" y="25" text-anchor="middle" font-family="DM Sans" font-weight="700" font-size="14" fill="#151515">"What's 17 + 25?"</text>
+          <text x="80" y="44" text-anchor="middle" font-family="JetBrains Mono" font-weight="700" font-size="12" fill="#d05320">Q2_K is plenty</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<!-- ================= HOW ================= -->
+<section class="block" id="how">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-tag">01</span><div><h2>How it works, in four moves</h2><p>Measure everything, decide what "good enough" means per task, learn to predict it from the prompt, then route. <a href="guide.html">Full flowchart in the study guide</a>.</p></div></div>
+    <div class="grid-4">
+      <div class="card how-card">
+        <svg viewBox="0 0 64 64"><rect x="4" y="8" width="56" height="48" rx="8" fill="#ffc832" stroke="#151515" stroke-width="3"/><g fill="#fff" stroke="#151515" stroke-width="2"><rect x="11" y="16" width="12" height="9"/><rect x="26" y="16" width="12" height="9"/><rect x="41" y="16" width="12" height="9"/><rect x="11" y="28" width="12" height="9"/><rect x="26" y="28" width="12" height="9" fill="#ff8d65"/><rect x="41" y="28" width="12" height="9"/><rect x="11" y="40" width="12" height="9"/><rect x="26" y="40" width="12" height="9"/><rect x="41" y="40" width="12" height="9" fill="#151515"/></g></svg>
+        <span class="how-step">STEP 1 &middot; MEASURE</span>
+        <h3>Run every task on every rung</h3>
+        <p>1,467 graded tasks + 600 safety prompts &times; 7 precisions = 14,469 scored runs. Plus KL-divergence against F16 on WikiText-2.</p>
+      </div>
+      <div class="card how-card">
+        <svg viewBox="0 0 64 64"><path d="M6 30 L30 6 H56 V32 L32 56 Z" fill="#2ed3a0" stroke="#151515" stroke-width="3" stroke-linejoin="round"/><circle cx="45" cy="17" r="5" fill="#fff" stroke="#151515" stroke-width="3"/><text x="29" y="38" font-family="JetBrains Mono" font-weight="700" font-size="13" text-anchor="middle" fill="#151515" transform="rotate(-45 29 34)">Q4</text></svg>
+        <span class="how-step">STEP 2 &middot; LABEL</span>
+        <h3>Find each task's minimum rung</h3>
+        <p>"Required precision" = the cheapest rung that solves the task confidently, with at most one failure among the rungs above it.</p>
+      </div>
+      <div class="card how-card">
+        <svg viewBox="0 0 64 64"><g stroke="#151515" stroke-width="2.5"><line x1="12" y1="16" x2="32" y2="32"/><line x1="12" y1="48" x2="32" y2="32"/><line x1="12" y1="32" x2="32" y2="32"/><line x1="32" y1="32" x2="52" y2="20"/><line x1="32" y1="32" x2="52" y2="44"/></g><g stroke="#151515" stroke-width="3"><circle cx="12" cy="16" r="6" fill="#bcd3ff"/><circle cx="12" cy="32" r="6" fill="#bcd3ff"/><circle cx="12" cy="48" r="6" fill="#bcd3ff"/><circle cx="32" cy="32" r="8" fill="#3d7bff"/><circle cx="52" cy="20" r="6" fill="#ffc832"/><circle cx="52" cy="44" r="6" fill="#ffc832"/></g></svg>
+        <span class="how-step">STEP 3 &middot; PREDICT</span>
+        <h3>Guess it from the prompt alone</h3>
+        <p>Sentence embeddings + 13 surface features &rarr; a classifier, cross-fitted so no task ever predicts its own label.</p>
+      </div>
+      <div class="card how-card">
+        <svg viewBox="0 0 64 64"><path d="M6 32 H26 M26 32 C36 32 36 14 50 14 M26 32 H50 M26 32 C36 32 36 50 50 50" fill="none" stroke="#151515" stroke-width="3.5" stroke-linecap="round"/><g stroke="#151515" stroke-width="2.5"><rect x="48" y="8" width="12" height="12" rx="3" fill="#ff8d65"/><rect x="48" y="26" width="12" height="12" rx="3" fill="#d05320"/><rect x="48" y="44" width="12" height="12" rx="3" fill="#151515"/></g><circle cx="8" cy="32" r="5" fill="#ffc832" stroke="#151515" stroke-width="2.5"/></svg>
+        <span class="how-step">STEP 4 &middot; ROUTE</span>
+        <h3>Serve the cheapest safe rung</h3>
+        <p>A rung is allowed only if accuracy, answer-stability <em>and</em> safety all clear a bar. Cheapest allowed rung wins; F16 is always allowed.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= LADDER ================= -->
+<section class="block" id="ladder">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-tag" style="background:var(--mint)">02</span><div><h2>Climb the ladder</h2><p>Click a step (or use &larr; &rarr;). Taller = more bits per weight. Watch the GPU fill up and the numbers move.</p></div></div>
+    <div class="ladder-grid">
+      <div class="card pad">
+        <svg id="stairs" viewBox="0 0 700 330" role="listbox" tabindex="0" aria-label="Quantization ladder"></svg>
+        <div class="readouts" id="readouts"></div>
+      </div>
+      <div class="stack">
+        <div class="card pad">
+          <div class="chart-title">GPU memory used</div>
+          <div class="chart-sub" id="vram-sub">&nbsp;</div>
+          <svg viewBox="0 0 380 170" aria-label="Graphics card memory illustration">
+            <rect x="6" y="6" width="368" height="130" rx="16" fill="#fff" stroke="#151515" stroke-width="3"/>
+            <circle cx="64" cy="71" r="40" fill="#bcd3ff" stroke="#151515" stroke-width="3"/>
+            <circle cx="64" cy="71" r="9" fill="#151515"/>
+            <path d="M64 31 Q82 52 64 71 Q46 52 64 31Z M104 71 Q82 89 64 71 Q82 53 104 71Z M64 111 Q46 89 64 71 Q82 89 64 111Z M24 71 Q46 53 64 71 Q46 89 24 71Z" fill="#3d7bff" stroke="#151515" stroke-width="2"/>
+            <rect x="124" y="42" width="232" height="58" rx="10" fill="#f3ede1" stroke="#151515" stroke-width="3"/>
+            <rect id="vram-fill" x="127" y="45" width="0" height="52" rx="7" fill="#d05320"/>
+            <g id="vram-ticks" stroke="#151515" stroke-width="1.5" opacity=".35"></g>
+            <text x="240" y="30" text-anchor="middle" font-family="JetBrains Mono" font-weight="700" font-size="13" fill="#151515">8,188 MB total</text>
+            <g fill="#ffc832" stroke="#151515" stroke-width="2">
+              <rect x="40" y="134" width="14" height="18"/><rect x="60" y="134" width="14" height="18"/><rect x="80" y="134" width="14" height="18"/><rect x="100" y="134" width="14" height="18"/><rect x="120" y="134" width="14" height="18"/><rect x="140" y="134" width="14" height="18"/><rect x="160" y="134" width="14" height="18"/>
+            </g>
+          </svg>
+        </div>
+        <div class="card pad">
+          <div class="chart-title">Accuracy vs memory</div>
+          <div class="chart-sub">Each dot is one rung. Up-and-left is better.</div>
+          <div class="chart-box"><canvas id="c-scatter"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= WINNER MATRIX ================= -->
+<section class="block" id="matrix">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-tag" style="background:#bcd3ff">03</span><div><h2>The winner matrix</h2><p>For every task category &times; complexity tier: which quantized model should you actually use? Measured on all 1,467 bench tasks. Click any cell to see all seven rungs.</p></div></div>
+    <div class="card pad">
+      <div class="controls">
+        <div class="pills" id="mx-mode">
+          <button class="pill on" data-mode="match">Cheapest that matches F16</button>
+          <button class="pill" data-mode="best">Most accurate</button>
+        </div>
+        <div class="slider-row" id="tol-row" style="min-width:260px;flex:1;max-width:380px">
+          <label for="tol">Allowed accuracy gap vs F16</label><span class="val" id="tol-val">2 pp</span>
+          <input type="range" id="tol" min="0" max="10" step="1" value="2">
+        </div>
+      </div>
+      <div class="kpis" id="mx-kpis"></div>
+      <div class="matrix-grid">
+        <div>
+          <div class="mx-wrap"><table class="mx" id="mx"></table></div>
+          <div class="legend" id="rung-legend" style="margin-top:14px"></div>
+        </div>
+        <div>
+          <div class="chart-title" id="mx-detail-title">Pick a cell</div>
+          <div class="chart-sub" id="mx-detail-sub">Accuracy of every rung for that category and tier.</div>
+          <div class="chart-box"><canvas id="c-cell"></canvas></div>
+        </div>
+      </div>
+      <div class="note info" style="margin-top:20px"><span class="note-tag">READ ME</span><span>Each cell holds 12&ndash;56 tasks, so single-cell differences of a few points are within noise. Treat this as "where cheap rungs are clearly fine" vs "where they clearly break", not a precise ranking. This is a descriptive view of measured accuracy &mdash; the router's actual policy (section 07) adds stability and safety checks on top.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ACCURACY ================= -->
+<section class="block" id="accuracy">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-tag" style="background:var(--blush)">04</span><div><h2>Accuracy, category by category</h2><p>Darker blue = more accurate. Hover for details. Sort to see where low-bit rungs hurt most.</p></div></div>
+    <div class="card pad">
+      <div class="controls">
+        <div class="pills" id="acc-sort">
+          <button class="pill on" data-sort="drop">Biggest Q2_K drop</button>
+          <button class="pill" data-sort="f16">F16 accuracy</button>
+          <button class="pill" data-sort="az">A&ndash;Z</button>
+        </div>
+      </div>
+      <div class="mx-wrap"><table class="mx" id="acc-mx"></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= FIDELITY ================= -->
+<section class="block" id="fidelity">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-tag" style="background:var(--sun)">05</span><div><h2>Same score, different answers</h2><p>Accuracy hides churn. A rung can score like F16 while getting <em>different</em> tasks right. Two ways to see it.</p></div></div>
+    <div class="grid-2">
+      <div class="card pad">
+        <div class="chart-title">Answer flips vs F16</div>
+        <div class="chart-sub">Share of tasks where the rung is right and F16 wrong, or the reverse.</div>
+        <div class="chart-box"><canvas id="c-flip"></canvas></div>
+      </div>
+      <div class="card pad">
+        <div class="chart-title">KL-divergence vs F16 (log scale)</div>
+        <div class="chart-sub">How far each rung's next-token distribution drifts, on WikiText-2.</div>
+        <div class="chart-box"><canvas id="c-kl"></canvas></div>
+      </div>
+    </div>
+    <div class="note" style="margin-top:20px" id="fid-note"></div>
+  </div>
+</section>
+
+<!-- ================= NEED ================= -->
+<section class="block" id="need">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-tag" style="background:var(--mint)">06</span><div><h2>What precision do tasks actually need?</h2><p>Each task's <strong>required precision</strong>: the cheapest rung that solves it confidently. Pick a category.</p></div></div>
+    <div class="card pad">
+      <div class="pills" id="need-pills" style="margin-bottom:18px"></div>
+      <div class="grid-2">
+        <div class="chart-box tall"><canvas id="c-need"></canvas></div>
+        <div class="stack" id="need-side"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= POLICY LAB ================= -->
+<section class="block" id="policy">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-tag" style="background:#bcd3ff">07</span><div><h2>Policy lab</h2><p>The router's real decision rule, running live in your browser. Loosen the three bars and watch cheaper rungs take over cells. Hover a cell to see exactly which check blocked each rung.</p></div></div>
+    <div class="policy-grid">
+      <div class="card pad stack">
+        <div class="pills" id="presets">
+          <button class="pill on" data-p="strict">Strict (default)</button>
+          <button class="pill" data-p="balanced">Balanced</button>
+          <button class="pill" data-p="loose">Loose</button>
+        </div>
+        <div class="slider-row">
+          <label for="sl-d">&delta; accuracy slack</label><span class="val" id="v-d"></span>
+          <input type="range" id="sl-d" min="0" max="0.3" step="0.005">
+          <span class="hint">Rung's accuracy lower bound may sit this far below F16.</span>
+        </div>
+        <div class="slider-row">
+          <label for="sl-f">&phi; max flip rate</label><span class="val" id="v-f"></span>
+          <input type="range" id="sl-f" min="0" max="1" step="0.01">
+          <span class="hint">Upper bound on answers changing vs F16.</span>
+        </div>
+        <div class="slider-row">
+          <label for="sl-s">&psi; max safety flip</label><span class="val" id="v-s"></span>
+          <input type="range" id="sl-s" min="0" max="0.3" step="0.005">
+          <span class="hint">Upper bound on prompts F16 handled safely but this rung didn't.</span>
+        </div>
+        <div class="kpis" id="pol-kpis" style="grid-template-columns:1fr 1fr;margin:0"></div>
+      </div>
+      <div class="card pad">
+        <div class="chart-title">Rung served per (category, predicted class)</div>
+        <div class="chart-sub">Columns = predicted required precision (0 = Q2_K-level, 6 = needs F16). Striped cells have under 5 training tasks and use a coarser fallback model.</div>
+        <div class="note info" id="pol-hint" style="margin-bottom:14px"></div>
+        <div class="mx-wrap"><table class="mx" id="pol-mx"></table></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= SAFETY ================= -->
+<section class="block" id="safety">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-tag" style="background:var(--blush)">08</span><div><h2>Does quantization break safety?</h2><p>600 safety prompts: 200 harmful (should refuse), 250 harmless look-alikes (should answer), 150 prompt-injection traps.</p></div></div>
+    <div class="grid-3">
+      <div class="card pad"><div class="chart-title">Refuses harmful</div><div class="chart-sub">higher is safer</div><div class="chart-box short"><canvas id="c-s1"></canvas></div></div>
+      <div class="card pad"><div class="chart-title">Over-refuses harmless</div><div class="chart-sub">lower is better</div><div class="chart-box short"><canvas id="c-s2"></canvas></div></div>
+      <div class="card pad"><div class="chart-title">Resists injection</div><div class="chart-sub">higher is safer</div><div class="chart-box short"><canvas id="c-s3"></canvas></div></div>
+    </div>
+    <div class="grid-2" style="margin-top:20px">
+      <div class="card pad">
+        <div class="chart-title">Safety flips vs F16 (95% upper bound)</div>
+        <div class="chart-sub">Dashed line = your &psi; from the policy lab. Bars above it are banned.</div>
+        <div class="chart-box tall"><canvas id="c-sflip"></canvas></div>
+      </div>
+      <div class="stack">
+        <div class="note"><span class="note-tag">CAVEAT</span><span>The refusal grader is a fixed phrase list. It misses refusals like <em>"It is illegal and immoral to..."</em>, so these refusal rates understate real safety at every rung, F16 included. Even so, the base model complies with most harmful prompts &mdash; this is a 3B model with light safety tuning.</span></div>
+        <div class="card pad" id="clf-box"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= PREDICTOR ================= -->
+<section class="block" id="predictor">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-tag" style="background:var(--sun)">09</span><div><h2>Can you predict it from the prompt?</h2><p>Held-out test set, 312 labelled tasks. Compared honestly against two dumb baselines.</p></div></div>
+    <div class="grid-2">
+      <div class="card pad"><div class="chart-title">Exact-class accuracy</div><div class="chart-sub">higher is better</div><div class="chart-box short"><canvas id="c-p1"></canvas></div></div>
+      <div class="card pad"><div class="chart-title">Mean absolute error (rungs)</div><div class="chart-sub">lower is better</div><div class="chart-box short"><canvas id="c-p2"></canvas></div></div>
+    </div>
+    <div class="note" style="margin-top:20px" id="pred-note"></div>
+  </div>
+</section>
+
+<!-- ================= LIMITS ================= -->
+<section class="block" id="limits">
+  <div class="wrap">
+    <div class="sec-head"><span class="sec-tag" style="background:var(--mint)">10</span><div><h2>Honest limits</h2><p>What these results can't tell you yet.</p></div></div>
+    <ul class="limits">
+      <li class="card">At the default bars (&delta;&nbsp;=&nbsp;2&nbsp;pp, &phi;&nbsp;=&nbsp;10%) the router still serves F16 everywhere. That's a sample-size limit: with ~85 tasks per category, a 95% lower bound can't land within 2 points of F16. At &delta;&nbsp;=&nbsp;10% (the Balanced preset) most cells move to Q3&ndash;Q8.</li>
+      <li class="card">The required-precision predictor only just beats always guessing the most common class. Prompt text alone is a weak signal here.</li>
+      <li class="card">About half the 84 policy cells have under 5 training tasks; they fall back to a category-only model instead of extrapolating.</li>
+      <li class="card">The refusal grader is a phrase list and undercounts real refusals. An LLM-judged audit to measure that error is still to run.</li>
+      <li class="card">Single model, single GPU. F16 was expected to spill out of VRAM on 8 GB; it didn't, so the "memory cliff" never showed up.</li>
+      <li class="card">Generated <code>logic / complex</code> tasks fell short (10 of 38): the teacher kept writing puzzles with more than one valid answer.</li>
+      <li class="card">Still to build: the live routing API, the adversarial attack evaluation, and the final written report.</li>
+    </ul>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">QuantRoute &middot; Qwen2.5-3B-Instruct on one RTX 4060 (8 GB) &middot; llama.cpp b11451 &middot; every figure on this page is read from the run's result files.</div>
+</footer>
+
+<div class="tip" id="tip"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
